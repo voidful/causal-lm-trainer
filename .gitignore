@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+/training_output/
+/.venv/
+/tiny_model/

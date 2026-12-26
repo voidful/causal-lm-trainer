@@ -4,7 +4,6 @@ from collections import Counter
 from statistics import mean
 
 import editdistance as ed
-from nlgeval import NLGEval
 
 
 def _normalize_answer(s):
@@ -50,6 +49,8 @@ def cer_cal(groundtruth, hypothesis):
     for p, t in zip(hypothesis, groundtruth):
         err += float(ed.eval(p.lower(), t.lower()))
         tot += len(t)
+    if not tot:
+        raise ValueError("error rate needs a non-empty reference")
     return err / tot
 
 
@@ -57,46 +58,30 @@ def wer_cal(groundtruth, hypothesis):
     err = 0
     tot = 0
     for p, t in zip(hypothesis, groundtruth):
-        p = p.lower().split(' ')
-        t = t.lower().split(' ')
+        p = p.lower().split()
+        t = t.lower().split()
         err += float(ed.eval(p, t))
         tot += len(t)
+    if not tot:
+        raise ValueError("error rate needs a non-empty reference")
     return err / tot
 
 
-nlgeval = NLGEval(no_skipthoughts=True, no_glove=True, metrics_to_omit=["METEOR", "CIDEr"])
+def compute_metrics_fn(predictions, labels, *, include_nlgeval=False):
+    """Compare decoded predictions with one reference per example."""
+    if not labels or len(predictions) != len(labels):
+        raise ValueError("supply the same non-zero number of predictions and references")
+    pairs = list(zip(predictions, labels))
+    result = {
+        "em": mean(float(_normalize_answer(p) == _normalize_answer(t)) for p, t in pairs),
+        "f1": mean(1.0 if _normalize_answer(p) == _normalize_answer(t) else _f1_score(p, t)
+                   for p, t in pairs),
+        "cer": cer_cal(labels, predictions),
+        "wer": wer_cal(labels, predictions),
+    }
+    if include_nlgeval:
+        from nlgeval import NLGEval
 
-
-def compute_metrics_fn(predictions, labels):
-    result_dict = {}
-    print("pred_result")
-    print("=================================")
-    for i in range(10):
-        print("target:" + labels[i])
-        print("pred:" + predictions[i])
-        print("-----------------")
-    print("=================================")
-    # cal em f1
-    em_list = []
-    f1_list = []
-    for target, predict in zip(labels, predictions):
-        if len(str(predict)) > 0 and \
-                _normalize_answer(str(predict)) == _normalize_answer(str(target)) and \
-                len(_normalize_answer(str(predict))) > 0 or len(str(predict)) == len(str(target)) == 0:
-            em_score = 1
-            f1_score = 1
-        else:
-            em_score = 0
-            f1_score = _f1_score(str(predict), str(target))
-        em_list.append(em_score)
-        f1_list.append(f1_score)
-    result_dict.update({"em": mean(em_list), "f1": mean(f1_list)})
-
-    # cal wer/cer
-    cer = cer_cal(labels, predictions)
-    wer = wer_cal(labels, predictions)
-    result_dict.update({"cer": cer, "wer": wer})
-
-    # cal bleu rouge score
-    result_dict.update(nlgeval.compute_metrics(ref_list=list(map(list, zip(*labels))), hyp_list=predictions))
-    return result_dict
+        scorer = NLGEval(no_skipthoughts=True, no_glove=True, metrics_to_omit=["METEOR", "CIDEr"])
+        result.update(scorer.compute_metrics(ref_list=[list(labels)], hyp_list=list(predictions)))
+    return result
