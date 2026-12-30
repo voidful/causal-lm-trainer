@@ -2,6 +2,8 @@
 
 Fine-tune a causal language model with LoRA on your own prompt/answer pairs. Start with a local file check, then inspect the token counts or train an adapter. The default path does not require CUDA, a gated checkpoint, or a metrics server.
 
+[Examples](examples) · [Dependencies](requirements.txt) · [Tests](tests)
+
 ## 1. Check your data with Python alone
 
 Run from the repository root with Python 3.10 or newer. Save one JSON object per line in UTF-8. The two required fields are non-empty strings. Include any separator or leading space your model expects.
